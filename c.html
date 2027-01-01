@@ -132,11 +132,15 @@ function openCart(){const{t}=totals(),ids=Object.keys(cart);
  $('#sheet').innerHTML=`<div class="sh"><button class="x" data-a="close">← Retour au menu</button><h2 class="serif">Ma commande</h2>${ids.map(id=>{const c=cart[id];return `<div class="cl"><div class="top2"><span class="serif">${esc(items[id].name)}</span><span class="p">${money(c.qty*items[id].price_xaf)}</span></div><div class="ctl"><button class="st" data-a="dec" data-id="${id}" aria-label="Retirer un">−</button><span class="q">${c.qty}</span><button class="st" data-a="inc" data-id="${id}" aria-label="Ajouter un">+</button></div><input class="note" data-note="${id}" maxlength="140" placeholder="Remarque (sans piment, bien cuit…)" value="${esc(c.note||'')}"><div class="qk"><button data-a="qk" data-id="${id}" data-v="Sans piment">Sans piment</button><button data-a="qk" data-id="${id}" data-v="Bien cuit">Bien cuit</button></div></div>`}).join('')}<div class="conf"><div class="where">Vous êtes à la<b>Table ${menu.table_number}</b></div><div class="sum"><span>À envoyer</span><b>${money(t)}</b></div>${free?'<p class="hint">Votre table n’est pas encore ouverte : le serveur validera votre commande à son arrivée.</p>':''}<button class="cta" data-a="send">Commander</button></div></div>`;
  $('#sheet').classList.remove('hidden')}
 function change(id,d){const c=cart[id]||(d>0?cart[id]={qty:0,note:''}:null);if(!c)return;c.qty=Math.min(20,c.qty+d);if(c.qty<=0)delete cart[id];paint();if(!$('#sheet').classList.contains('hidden'))openCart()}
+function reqId(items){const K2='bt_req_'+T,sig=JSON.stringify(items);let q=null;try{q=JSON.parse(store.get(K2)||'null')}catch(e){}
+ if(!q||q.sig!==sig||Date.now()-q.at>6e5){const h=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');q={id:h.replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/,'$1-$2-$3-$4-$5'),sig,at:Date.now()};store.set(K2,JSON.stringify(q))}
+ return q.id}
 async function send(b){if(busy)return;busy=true;b.disabled=true;b.textContent='Envoi en cours…';
- try{const r=await rpc('customer_place_order',{p_token:T,p_items:Object.entries(cart).map(([id,c])=>({item_id:id,quantity:c.qty,note:c.note||null}))});
+ try{const p=Object.entries(cart).map(([id,c])=>({item_id:id,quantity:c.qty,note:c.note||null}));
+  const r=await rpc('customer_place_order',{p_token:T,p_items:p,p_request_id:reqId(p)});store.set('bt_req_'+T,'null');
   cart={};paint();$('#sheet').classList.add('hidden');window.scrollTo(0,0);
   toast(r.waiting_for_waiter?'Commande enregistrée. Le serveur va la valider.':'Commande envoyée en cuisine.');await refresh(true)}
- catch(e){toast(/connexion/.test(e.message)?'Commande non envoyée. Vérifiez votre connexion ou appelez le serveur.':e.message);b.disabled=false;b.textContent='Commander'}busy=false}
+ catch(e){toast(/connexion/.test(e.message)?'Envoi non confirmé. Touchez à nouveau Commander, sans rien changer.':e.message);b.disabled=false;b.textContent='Commander'}busy=false}
 
 document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
  if(a==='inc')return change(id,1);if(a==='dec')return change(id,-1);
